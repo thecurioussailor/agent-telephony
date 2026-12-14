@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:17
+    environment: 
+      POSTGRES_USER: agentphone
+      POSTGRES_PASSWORD: agentphone
+      POSTGRES_DB: agentphone
+    ports: ["5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+  redis:
+    image: redis:7
+    ports: ["6379:6379"]
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports: ["16686:16686", "4318:4318"]
+volumes:
+  pgdata:

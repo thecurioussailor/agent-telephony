@@ -1,0 +1,40 @@
+{
+  "name": "control-plane",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "dev": "tsx watch --env-file=../../.env src/index.ts",
+    "worker": "tsx --env-file=../../.env src/webhooks/worker.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@agentphone/schema": "workspace:*",
+    "@hono/node-server": "^2.1.11",
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/auto-instrumentations-node": "^0.84.1",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.302.0",
+    "@opentelemetry/sdk-node": "^0.302.0",
+    "bullmq": "^6.7.13",
+    "hono": "^5.0.1",
+    "ioredis": "^6.1.1",
+    "livekit-server-sdk": "^2.20.2",
+    "pg": "^8.23.1",
+    "tweetnacl": "^1.0.3",
+    "twilio": "^6.4.0",
+    "ulid": "^3.0.2",
+    "zod": "^4.6.7"
+  }
+}
