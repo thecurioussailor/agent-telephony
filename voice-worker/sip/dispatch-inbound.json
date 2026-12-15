@@ -1,0 +1,8 @@
+{
+  "dispatch_rule": {
+    "name": "agentphone-inbound",
+    "trunk_ids": ["ST_utZzqXHTHqXc"],
+    "rule": { "dispatchRuleIndividual": { "roomPrefix": "call-" } },
+    "roomConfig": { "agents": [ { "agentName": "agentphone" } ] }
+  }
+}

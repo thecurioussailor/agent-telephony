@@ -14,7 +14,8 @@ OUTBOUND_TRUNK_ID = os.environ["LIVEKIT_SIP_OUTBOUND_TRUNK_ID"]
 BASE_PROMPT = (
     "You are the phone agent for {owner}. You are on a live phone call. "
     "Speak in short sentences, one question at a time, no lists or markdown. "
-    "If the caller interrupts, stop and listen."
+    "If the caller interrupts, stop and listen. "
+    "Before ending a call, say a short goodbye, then use end_call."
 )
 
 
@@ -44,7 +45,11 @@ async def entrypoint(ctx: JobContext):
     if meta.get("context"):
         instructions += "\n\nContext for this call (from the SMS thread):\n" + meta["context"]
     if meta.get("goal"):
-        instructions += "\n\nYour goal on this call: " + meta["goal"]
+        instructions += (
+            "\n\nYou placed this call. Your goal: " + meta["goal"]
+            + "\nWork toward it directly. Never say 'thanks for calling'. "
+            "When the goal is done, say goodbye and use end_call."
+        )
 
     session = AgentSession(
         vad=inference.VAD(),
@@ -102,7 +107,10 @@ async def entrypoint(ctx: JobContext):
             ctx.shutdown()
             return
         emit("call.answered", room, to=to, direction="outbound")
-        await session.generate_reply(instructions="Greet them by referencing the context, then ask your goal question.")
+        await session.generate_reply(instructions=(
+            "You just called them and they answered. Say who you are calling for "
+            "(use the context if there is any), then pursue your goal."
+        ))
     else:
         caller = await ctx.wait_for_participant()
         emit("call.answered", room, direction="inbound",
