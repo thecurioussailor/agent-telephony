@@ -7,8 +7,11 @@ caller ⇄ Twilio Elastic SIP trunk ⇄ LiveKit SIP ⇄ room ⇄ this worker (ag
                                                         STT deepgram/nova-3 → LLM openai/gpt-4.1-mini → TTS cartesia/sonic-3
 ```
 
-The worker posts call events (`call.answered`, `call.transcript`, `call.turn_latency`,
-`call.metrics`, `call.ended`, `call.failed`) to `$AGENTPHONE_API_URL/internal/events`.
+The worker posts call events (`call.ringing`, `call.answered`, `call.failed`, `call.transcript`,
+`call.turn_latency`, `call.metrics`, `call.ended`) to `$CONTROL_PLANE_URL/internal/events`
+(default `http://localhost:8787`), with `Authorization: Bearer $INTERNAL_TOKEN`.
+Each event is `{type, room, seq, ts, data}`. `seq` starts at 1 and increments per room, so dedupe on
+`room + seq`. Call events carry `data.direction` (`inbound` | `outbound`). Raw `call.metrics` events do not.
 
 ## Run
 
@@ -17,11 +20,11 @@ Env comes from the repo-root `.env` (see `.env.example`).
 ```bash
 cd voice-worker
 uv sync
-INTERNAL_TOKEN=dev uv run python -m agent.main console   # talk to it in the terminal, no phone
-INTERNAL_TOKEN=dev uv run python -m agent.main dev       # register with LiveKit Cloud for real calls
+uv run python -m agent.main console   # talk to it in the terminal, no phone
+uv run python -m agent.main dev       # register with LiveKit Cloud for real calls
 ```
 
-`INTERNAL_TOKEN` is passed inline because `agent/events.py` reads it before `load_dotenv()` runs.
+`INTERNAL_TOKEN` must be set in `.env`. `agent/events.py` loads `.env` itself before reading it.
 
 The worker only joins rooms it is explicitly dispatched to (`agent_name="agentphone"`),
 so it must be running in `dev` mode before a call comes in.
@@ -70,3 +73,44 @@ lk sip dispatch create sip/dispatch-inbound.json
 
 Current IDs: outbound trunk `ST_X4mLAoonMJqA`, inbound trunk `ST_utZzqXHTHqXc`,
 dispatch rule `SDR_EcgMSqqvLQYH`.
+
+## Security
+
+### Inbound trunk lockdown (not applied yet)
+
+The inbound trunk `ST_utZzqXHTHqXc` has no `allowed_addresses`, so LiveKit accepts INVITEs
+for +12195166462 from any source IP. Restrict it to Twilio's Elastic SIP Trunking signaling
+gateways.
+
+Source: https://www.twilio.com/docs/sip-trunking/ip-addresses ("Regional signaling IP gateways",
+page last modified 2026-03-09).
+
+Our trunk's origination URI does not pin an `edge`, so it uses Twilio's default US1 region:
+North America Virginia (54.172.60.0/30), which fails over to North America Oregon (54.244.51.0/30).
+`lk sip inbound update` has no flag for allowed addresses, so the change goes in as an
+`UpdateSIPInboundTrunkRequest` on stdin:
+
+```bash
+lk sip inbound update --id ST_utZzqXHTHqXc - <<'EOF'
+{
+  "sip_trunk_id": "ST_utZzqXHTHqXc",
+  "update": {
+    "allowed_addresses": {
+      "set": ["54.172.60.0/30", "54.244.51.0/30"]
+    }
+  }
+}
+EOF
+```
+
+**Caveat:** Twilio's page says it does not guarantee the edge location unless you set `edge`.
+It also says your infrastructure "should be prepared to accept signaling traffic from any of
+these IP addresses at all times". If US-only rejects real calls, allow all eight regional ranges:
+
+```json
+"set": ["54.172.60.0/30", "54.244.51.0/30", "54.171.127.192/30", "35.156.191.128/30",
+        "54.65.63.192/30", "54.169.127.128/30", "54.252.254.64/30", "177.71.206.192/30"]
+```
+
+After applying, place a test call to the number, then check with `lk sip inbound list`. To undo,
+send the same request with `"set": []`.

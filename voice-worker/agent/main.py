@@ -40,6 +40,7 @@ async def entrypoint(ctx: JobContext):
     room = ctx.room.name
     meta = json.loads(ctx.job.metadata or "{}")
     outbound = "phone_number" in meta
+    direction = "outbound" if outbound else "inbound"
 
     instructions = BASE_PROMPT.format(owner=meta.get("owner", "the user"))
     if meta.get("context"):
@@ -71,11 +72,11 @@ async def entrypoint(ctx: JobContext):
             return
         text = item.text_content
         if text:
-            emit("call.transcript", room, speaker=item.role, text=text, interrupted=getattr(ev.item, "interrupted", False))
+            emit("call.transcript", room, direction=direction, speaker=item.role, text=text, interrupted=getattr(ev.item, "interrupted", False))
         # per-turn latency (ChatMessage.metrics, a MetricsReport TypedDict in livekit-agents 1.9)
         metrics = getattr(item, "metrics", None)
         if item.role == "assistant" and metrics:
-            emit("call.turn_latency", room, **{k: v for k, v in metrics.items() if isinstance(v, (int, float))})
+            emit("call.turn_latency", room, direction=direction, **{k: v for k, v in metrics.items() if isinstance(v, (int, float))})
 
     # latency: TTFT (LLM), TTFB (TTS), end-of-utterance delay
     @session.on("metrics_collected")
@@ -84,7 +85,7 @@ async def entrypoint(ctx: JobContext):
         emit("call.metrics", room, kind=type(m).__name__, **{k: v for k, v in m.model_dump().items() if isinstance(v, (int, float, str))})
 
     async def _on_shutdown() -> None:
-        emit("call.ended", room)
+        emit("call.ended", room, direction=direction)
 
     ctx.add_shutdown_callback(_on_shutdown)
 
@@ -93,7 +94,7 @@ async def entrypoint(ctx: JobContext):
 
     if outbound:
         to = meta["phone_number"]
-        emit("call.ringing", room, to=to, direction="outbound")
+        emit("call.ringing", room, to=to, direction=direction)
         try:
             await ctx.api.sip.create_sip_participant(api.CreateSIPParticipantRequest(
                 room_name=room,
@@ -103,17 +104,17 @@ async def entrypoint(ctx: JobContext):
                 wait_until_answered=True,
             ))
         except api.TwirpError as e:
-            emit("call.failed", room, to=to, sip_status=e.metadata.get("sip_status_code"), reason=e.message)
+            emit("call.failed", room, to=to, direction=direction, sip_status=e.metadata.get("sip_status_code"), reason=e.message)
             ctx.shutdown()
             return
-        emit("call.answered", room, to=to, direction="outbound")
+        emit("call.answered", room, to=to, direction=direction)
         await session.generate_reply(instructions=(
             "You just called them and they answered. Say who you are calling for "
             "(use the context if there is any), then pursue your goal."
         ))
     else:
         caller = await ctx.wait_for_participant()
-        emit("call.answered", room, direction="inbound",
+        emit("call.answered", room, direction=direction,
              from_=caller.attributes.get("sip.phoneNumber"),
              to=caller.attributes.get("sip.trunkPhoneNumber"))
         await session.generate_reply(instructions="Answer the phone warmly and ask how you can help.")
