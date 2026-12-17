@@ -1,4 +1,4 @@
-import json, logging, os
+import asyncio, json, logging, os
 from dotenv import load_dotenv
 from livekit import api
 from livekit.agents import (
@@ -27,6 +27,18 @@ class PhoneAgent(Agent):
     async def end_call(self, ctx: RunContext) -> str:
         """End the call once the caller has confirmed or said goodbye."""
         await ctx.wait_for_playout()  # let the goodbye finish playing
+        # The model sometimes calls end_call without speaking first ("hang up" -> instant hangup).
+        # Its spoken text for this turn is already in chat_items once wait_for_playout returns.
+        spoke = any(
+            getattr(i, "type", None) == "message" and i.role == "assistant" and i.text_content
+            for i in ctx.speech_handle.chat_items
+        )
+        if not spoke:
+            try:
+                bye = ctx.session.say("Okay, goodbye!", allow_interruptions=False)
+                await asyncio.wait_for(bye.wait_for_playout(), timeout=5)
+            except Exception as e:  # caller already gone, etc.: hang up anyway
+                log.warning("goodbye before end_call failed: %s", e)
         job = get_job_context()
         await job.api.room.delete_room(api.DeleteRoomRequest(room=job.room.name))
         return "call ended"
