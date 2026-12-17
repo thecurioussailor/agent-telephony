@@ -20,14 +20,25 @@ Env comes from the repo-root `.env` (see `.env.example`).
 ```bash
 cd voice-worker
 uv sync
-uv run python -m agent.main console   # talk to it in the terminal, no phone
-uv run python -m agent.main dev       # register with LiveKit Cloud for real calls
+uv run python -m agent.main console                      # talk to it in the terminal, no phone
+lk agent dev --deployment production agent/main.py      # take real phone calls, hot reload
 ```
 
 `INTERNAL_TOKEN` must be set in `.env`. `agent/events.py` loads `.env` itself before reading it.
 
 The worker only joins rooms it is explicitly dispatched to (`agent_name="agentphone"`),
-so it must be running in `dev` mode before a call comes in.
+so it must be running before a call comes in.
+
+**Why `--deployment production`:** `lk agent dev` registers under a random `dev-…` deployment by
+default. The SIP dispatch rule and `lk dispatch create` name no deployment, so they go to the
+production deployment and would never reach a `dev-…` worker. Two cautions:
+- Once a worker is deployed to LiveKit Cloud, a local `--deployment production` worker competes
+  with it for real calls. Drop the flag then, and test through the Agent Console link that
+  `lk agent dev` prints.
+- Hot reload restarts the worker when a file changes, which drops any call in progress.
+
+`uv run python -m agent.main dev` still works on livekit-agents 1.9.2. LiveKit has deprecated it
+in favour of `lk agent dev`, and it has no hot reload.
 
 ## Calls
 
